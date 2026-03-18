@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AniShorts</title>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        /* Borderlar va chekkalarni butunlay yo'qotish */
+        * { margin: 0; padding: 0; box-sizing: border-box; border: none !important; outline: none !important; }
+        body { background-color: #0c0c12; display: flex; justify-content: center; height: 100vh; overflow: hidden; font-family: 'Roboto', sans-serif; }
+
+        .reels-container {
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            overflow-y: scroll;
+            scroll-snap-type: y mandatory;
+            scrollbar-width: none;
+            background: #000;
+        }
+        .reels-container::-webkit-scrollbar { display: none; }
+
+        .reel {
+            width: 100%;
+            height: 100vh;
+            position: relative;
+            scroll-snap-align: start;
+            overflow: hidden;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            cursor: pointer;
+        }
+
+        .overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            padding: 20px 15px;
+            background: linear-gradient(transparent, rgba(12, 12, 18, 0.9));
+            color: white;
+            z-index: 30;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+
+        .reel-info { flex: 1; padding-right: 10px; }
+        .reel-info b { font-size: 18px; display: block; margin-bottom: 12px; text-shadow: 0 2px 10px rgba(0,0,0,0.5); font-weight: 500; }
+
+        .find-btn {
+            background: linear-gradient(45deg, #9d5df1, #cc3efd);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 14px;
+            font-size: 13px;
+            font-weight: bold;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(157, 93, 241, 0.3);
+            transition: 0.3s;
+        }
+        .find-btn:active { transform: scale(0.95); opacity: 0.9; }
+
+        .side-btns { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 20px; 
+            pointer-events: auto; 
+            margin-bottom: 10px;
+        }
+        .btn { 
+            font-size: 32px; 
+            text-align: center; 
+            cursor: pointer; 
+            color: #fff;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5); 
+            transition: 0.2s;
+        }
+        .btn:active { transform: scale(0.8); color: #9d5df1; }
+        .btn span { font-size: 11px; display: block; margin-top: 4px; font-weight: 400; color: #eee; }
+        
+        /* Gradient qatlam video ustidan */
+        .reel::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(0deg, rgba(0,0,0,0.4) 0%, transparent 20%, transparent 80%, rgba(0,0,0,0.4) 100%);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="reels-container" id="reels-wrapper">
+</div>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    const SHORTS_DATA_URL = "https://raw.githubusercontent.com/UPL-ANIME/annn/main/short.json";
+    let shortsData = [];
+    let loadedCount = 0;
+    const wrapper = document.getElementById('reels-wrapper');
+
+    async function loadShortsData() {
+        try {
+            const res = await fetch(SHORTS_DATA_URL);
+            shortsData = await res.json();
+            // Ma'lumotlarni aralashtirib yuboramiz (Shuffle)
+            shortsData.sort(() => Math.random() - 0.5);
+            loadMore();
+            // Avtomatik boshlash
+            setTimeout(() => {
+                manageVideos();
+            }, 500);
+        } catch (e) {
+            console.error("Ma'lumot yuklashda xato:", e);
+        }
+    }
+
+    function createReel(item) {
+        const reelDiv = document.createElement('div');
+        reelDiv.className = 'reel';
+        
+        const video = document.createElement('video');
+        video.src = item.link;
+        video.loop = true;
+        video.muted = true;
+        video.setAttribute('playsinline', '');
+
+        // Click mantiqi
+        let clickTimer = null;
+        video.onclick = () => {
+            if (clickTimer === null) {
+                clickTimer = setTimeout(() => {
+                    video.paused ? video.play() : video.pause();
+                    clickTimer = null;
+                }, 250);
+            } else {
+                clearTimeout(clickTimer);
+                clickTimer = null;
+                video.muted = !video.muted;
+            }
+        };
+
+        reelDiv.appendChild(video);
+        reelDiv.innerHTML += `
+            <div class="overlay">
+                <div class="reel-info">
+                    <b>${item.nom}</b>
+                    <div class="find-btn" onclick="searchInMain('${item.nom}')">
+                        <i class="material-icons" style="font-size: 18px;">search</i> Saytdan topish
+                    </div>
+                </div>
+                <div class="side-btns">
+                    <div class="btn" onclick="video.muted = !video.muted"><i class="material-icons">volume_up</i><span>Ovoz</span></div>
+                    <div class="btn" onclick="shareShort('${item.nom}')"><i class="material-icons">share</i><span>Ulashish</span></div>
+                </div>
+            </div>
+        `;
+        wrapper.appendChild(reelDiv);
+    }
+
+    function loadMore() {
+        const batch = shortsData.slice(loadedCount, loadedCount + 5);
+        batch.forEach(item => createReel(item));
+        loadedCount += batch.length;
+    }
+
+    function manageVideos() {
+        const reels = document.querySelectorAll('.reel');
+        reels.forEach(reel => {
+            const rect = reel.getBoundingClientRect();
+            const video = reel.querySelector('video');
+            if (rect.top >= -50 && rect.top < window.innerHeight / 2) {
+                if(video.paused) video.play().catch(()=>{});
+            } else {
+                video.pause();
+            }
+        });
+    }
+
+    function searchInMain(animeName) {
+        // Asosiy sahifaga (parent window) xabar yuborish
+        window.parent.postMessage({
+            type: "OPEN_ANIME_SEARCH",
+            name: animeName
+        }, "*");
+    }
+
+    function shareShort(name) {
+        tg.shareExternalContent({ text: `Cosmos-da juda ajoyib anime topdim: ${name}!` });
+    }
+
+    wrapper.addEventListener('scroll', () => {
+        manageVideos();
+        if (wrapper.scrollTop + wrapper.clientHeight >= wrapper.scrollHeight - 100) {
+            loadMore();
+        }
+    });
+
+    loadShortsData();
+</script>
+</body>
+</html>
